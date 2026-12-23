@@ -90,6 +90,19 @@ jobs:
             fi
           fi
 
+          # us3_sql-only: require the version get_lims_version reports to match too
+          if [ "${GITHUB_REPOSITORY}" = "ehb54/us3_sql" ]; then
+            if [ ! -f us3_version.sql ]; then
+              echo "Error: us3_version.sql not found in ehb54/us3_sql"
+              exit 1
+            fi
+
+            CURRENT_SQL_VERSION="$(sed -nE "s/^[[:space:]]*SELECT '([^']*)' AS version;.*/\1/p" us3_version.sql | head -n 1 | tr -d '\r\n')"
+            if [ "${CURRENT_SQL_VERSION:-}" != "${{ inputs.version }}" ]; then
+              SKIP=false
+            fi
+          fi
+
           if [ "$SKIP" = "true" ]; then
             echo "Version already matches. No changes needed."
             echo "::warning::Version already matches ${{ inputs.version }} - no action taken"
@@ -186,6 +199,18 @@ jobs:
             jq -e . vcpkg.json > /dev/null
 
             git add utils/us_defines.h vcpkg.json
+          fi
+
+          # us3_sql-only: keep the version get_lims_version reports in sync with VERSION
+          if [ "${GITHUB_REPOSITORY}" = "ehb54/us3_sql" ]; then
+            COUNT="$(grep -cE "^[[:space:]]*SELECT '[^']*' AS version;" us3_version.sql || true)"
+            if [ "$COUNT" -ne 1 ]; then
+              echo "Error: expected exactly 1 version in us3_version.sql, found $COUNT"
+              exit 1
+            fi
+
+            perl -i -pe "s/^(\s*SELECT ')[^']*(' AS version;)/\${1}${{ inputs.version }}\${2}/" us3_version.sql
+            git add us3_version.sql
           fi
 
       - name: Commit version bump
